@@ -17,3 +17,6 @@ apps/web/public/pet-assets/backup/
 
 # Claude Code 工具的本地配置（每台机器独立，不该入库）
 .claude/settings.local.json
+
+# TypeScript 增量构建缓存
+*.tsbuildinfo

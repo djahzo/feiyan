@@ -1,79 +1,24 @@
-# B站UP主商务展示网站
+# feiyan
 
-一个用于展示B站UP主商务合作内容的全栈网站项目。
+B 站 UP 主个人站点与后台，包含舰长管理、托管排期看板、数据分析和桌宠。
 
-## 项目结构
+应用代码在 `apps/web`（Next.js 14 + sql.js），仓库用 pnpm workspace + turbo 管理。
 
-```
-feiyan/
-├── backend/          # Node.js + Express 后端
-│   ├── src/
-│   │   ├── controllers/
-│   │   ├── services/
-│   │   ├── routes/
-│   │   └── index.ts
-│   └── package.json
-├── frontend/         # React + TypeScript 前端
-│   ├── src/
-│   │   ├── components/
-│   │   ├── pages/
-│   │   ├── services/
-│   │   └── App.tsx
-│   └── package.json
-└── README.md
-```
+## 开发
 
-## 技术栈
-
-### 前端
-- React 18
-- TypeScript
-- Vite
-- TailwindCSS
-- Axios
-
-### 后端
-- Node.js
-- Express
-- TypeScript
-- Axios (调用B站API)
-
-## B站API接入说明
-
-本项目使用B站公开API获取数据：
-
-1. **用户信息**: `https://api.bilibili.com/x/space/acc/info?mid={uid}`
-2. **投稿视频**: `https://api.bilibili.com/x/space/arc/search?mid={uid}&pn=1&ps=30`
-3. **动态信息**: `https://api.bilibili.com/x/polymer/web-dynamic/v1/feed/space?host_mid={uid}`
-
-## 快速开始
-
-### 后端启动
 ```bash
-cd backend
-npm install
-npm run dev
+pnpm install
+cp apps/web/.env.example apps/web/.env.local   # 填写 BILIBILI_UID、ADMIN_SESSION_SECRET 等
+pnpm dev
 ```
 
-### 前端启动
+首次启动后访问 `/admin/setup` 创建管理员。
+
+## 构建与运行
+
 ```bash
-cd frontend
-npm install
-npm run dev
+pnpm build
+pnpm --filter web start
 ```
 
-## 功能特性
-
-- ✅ UP主个人信息展示（头像、昵称、粉丝数等）
-- ✅ 视频投稿记录展示
-- ✅ 图文动态展示
-- ✅ 商务合作案例展示
-- ✅ 响应式设计
-
-## 配置说明
-
-在 `backend/.env` 中配置B站UID：
-```
-BILIBILI_UID=你的B站UID
-PORT=3000
-```
+数据库默认写在 `apps/web/data/site.db`，可用环境变量 `SQLITE_PATH` 修改。环境变量说明见 `apps/web/.env.example`。
