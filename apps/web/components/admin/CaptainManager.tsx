@@ -252,7 +252,7 @@ export default function CaptainManager() {
   async function pullFromBilibiliGuard() {
     if (
       !window.confirm(
-        '从 B 站拉取「大航海总榜」并写入数据库？\n\n· 新 uid：新增一行，昵称与档位来自榜单，上舰时间留空（需你后补才能算到期）。\n· 已有 uid：只更新 B 站昵称与档位，不覆盖备注、微信/游戏备注、上舰时间、头像。',
+        '从 B 站拉取「大航海总榜」并写入数据库？\n\n· 新 uid：新增一行，昵称、档位、累计付费天数来自榜单。\n· 已有 uid：只更新 B 站昵称、档位、累计付费天数与头像，不覆盖备注、微信/游戏备注、上舰时间。',
       )
     ) {
       return;
@@ -326,29 +326,17 @@ export default function CaptainManager() {
     }
   }
 
-  function expireCell(r: CaptainDto) {
-    if (r.expiresAt == null) return <span className={c.sub}>—</span>;
-    const line = formatDateTime(r.expiresAt);
-    if (r.expireStatus === 'expired') {
-      return (
-        <div className="space-y-1">
-          <p className="text-xs text-[#222]">{line}</p>
-          <span className="inline-block rounded bg-[#fff2f0] px-1.5 py-0.5 text-[11px] font-medium text-[#cf1322]">已过期</span>
-        </div>
-      );
-    }
-    const d = r.daysRemaining;
-    return (
-      <div className="space-y-1">
-        <p className="text-xs text-[#222]">{line}</p>
-        <span className={`inline-block rounded px-1.5 py-0.5 text-[11px] font-medium ${d != null && d <= 7 ? 'bg-[#fff7e6] text-[#d46b08]' : 'bg-[#f6ffed] text-[#389e0d]'}`}>
-          剩余 {d ?? '—'} 天
-        </span>
-      </div>
+  /** 是否在舰以当前大航海榜单为准；榜单未拉到时显示「—」，不再用上舰时间推算 */
+  function guardStatusCell(r: CaptainDto) {
+    if (currentGuardUids.size === 0) return <span className={c.sub}>—</span>;
+    return currentGuardUids.has(r.uid) ? (
+      <span className="inline-block rounded bg-[#f6ffed] px-1.5 py-0.5 text-[11px] font-medium text-[#389e0d]">在舰</span>
+    ) : (
+      <span className="inline-block rounded bg-[#fff7e6] px-1.5 py-0.5 text-[11px] font-medium text-[#d46b08]">已下舰</span>
     );
   }
 
-  const colCount = 12;
+  const colCount = 13;
 
   return (
     <div className={`flex h-full min-h-0 flex-1 flex-col ${c.text}`}>
@@ -356,7 +344,7 @@ export default function CaptainManager() {
         <div>
           <h1 className="text-base font-semibold leading-tight">舰长管理</h1>
           <p className={`mt-1 text-xs ${c.sub}`}>
-            无头像时占位取备注前二字或首个英文词。本地上传优先；「从 B 站拉取大航海」会写入 B 站头像用于列表展示。到期仍依赖你填的上舰时间，接口无精确到期。
+            无头像时占位取备注前二字或首个英文词。本地上传优先；「从 B 站拉取大航海」会写入 B 站头像用于列表展示。「累计付费」与「在舰状态」以同步时的 B 站榜单为准。
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -395,8 +383,9 @@ export default function CaptainManager() {
                   <th className="max-w-[100px] px-3 py-3 font-medium">微信备注</th>
                   <th className="max-w-[100px] px-3 py-3 font-medium">游戏 ID</th>
                   <th className="whitespace-nowrap px-3 py-3 font-medium">类型</th>
+                  <th className="whitespace-nowrap px-3 py-3 font-medium" title="B 站榜单累计实际付费天数，中断期不计">累计付费</th>
                   <th className="whitespace-nowrap px-3 py-3 font-medium">上舰时间</th>
-                  <th className="whitespace-nowrap px-3 py-3 font-medium">到期</th>
+                  <th className="whitespace-nowrap px-3 py-3 font-medium">在舰状态</th>
                   <th className="min-w-[120px] px-3 py-3 font-medium">备注</th>
                   <th className="whitespace-nowrap px-3 py-3 font-medium">更新</th>
                   <th className="whitespace-nowrap px-3 py-3 text-right font-medium">操作</th>
@@ -417,10 +406,8 @@ export default function CaptainManager() {
                   </tr>
                 ) : (
                   rows.map(r => {
-                    // 如果已拉取过榜单，则根据是否在榜单中判断；否则用expireStatus
-                    const isExpired = currentGuardUids.size > 0
-                      ? !currentGuardUids.has(r.uid)  // 不在当前榜单 = 已过期
-                      : r.expireStatus === 'expired';  // 回退到原有逻辑
+                    // 不在当前大航海榜单 = 已下舰
+                    const isExpired = currentGuardUids.size > 0 && !currentGuardUids.has(r.uid);
                     const rowBg = isExpired ? 'bg-orange-50/60' : '';
                     return (
                       <tr key={r.id} className={`border-b ${c.line} last:border-0 ${c.hover} ${rowBg}`}>
@@ -463,8 +450,11 @@ export default function CaptainManager() {
                             <span className={c.sub}>—</span>
                           )}
                         </td>
+                        <td className={`whitespace-nowrap px-3 py-3 text-xs ${r.accompanyDays != null ? c.text : c.sub}`}>
+                          {r.accompanyDays != null ? `${r.accompanyDays} 天` : '—'}
+                        </td>
                         <td className={`whitespace-nowrap px-3 py-3 text-xs ${c.sub}`}>{formatDateTime(r.shippedAt)}</td>
-                        <td className="whitespace-nowrap px-3 py-3">{expireCell(r)}</td>
+                        <td className="whitespace-nowrap px-3 py-3">{guardStatusCell(r)}</td>
                         <td className={`max-w-[160px] px-3 py-3 text-xs ${r.note ? c.text : c.sub}`}>
                           {r.note ? (
                             <span className="line-clamp-2" title={r.note}>

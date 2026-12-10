@@ -95,6 +95,7 @@ function normalizeCaptain(raw: unknown): CaptainApiDto | null {
     shipTier: typeof o.shipTier === 'string' ? o.shipTier : null,
     shipTierLabel: typeof o.shipTierLabel === 'string' ? o.shipTierLabel : null,
     shippedAt: o.shippedAt == null ? null : Number(o.shippedAt),
+    accompanyDays: o.accompanyDays == null ? null : Number(o.accompanyDays),
     expiresAt: o.expiresAt == null ? null : Number(o.expiresAt),
     expireStatus:
       o.expireStatus === 'active' || o.expireStatus === 'expired' || o.expireStatus === 'none' ? o.expireStatus : 'none',

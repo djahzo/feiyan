@@ -8,7 +8,14 @@ const headers = {
   Accept: 'application/json',
 };
 
-export type BiliGuardMember = { uid: string; name: string; guardLevel: number; faceUrl: string | null };
+export type BiliGuardMember = {
+  uid: string;
+  name: string;
+  guardLevel: number;
+  faceUrl: string | null;
+  /** 榜单 accompany：累计实际付费在舰天数（中断期不计）；缺失为 null */
+  accompanyDays: number | null;
+};
 
 function parseGuardRow(row: unknown): BiliGuardMember | null {
   if (!row || typeof row !== 'object') return null;
@@ -31,7 +38,9 @@ function parseGuardRow(row: unknown): BiliGuardMember | null {
   const guard = uinfo.guard as Record<string, unknown> | undefined;
   let gl = Number(medal?.guard_level ?? guard?.level ?? 0);
   if (!Number.isFinite(gl)) gl = 0;
-  return { uid, name, guardLevel: gl, faceUrl };
+  const acc = Number(r.accompany);
+  const accompanyDays = Number.isFinite(acc) && acc >= 0 ? Math.trunc(acc) : null;
+  return { uid, name, guardLevel: gl, faceUrl, accompanyDays };
 }
 
 /** 拉取直播间大航海总榜（typ=5），合并 top3 + list 并翻页；请求间带短延迟降低风控概率 */

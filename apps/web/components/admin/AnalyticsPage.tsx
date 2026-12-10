@@ -249,7 +249,7 @@ export default function AnalyticsPage() {
                   </thead>
                   <tbody>
                     {summaryData.topScanFrequency.map((d, idx) => {
-                      const isExpired = d.linked && currentGuardNames.size > 0 && !currentGuardNames.has(d.roleName);
+                      const isExpired = d.linked && currentGuardUids.size > 0 && d.uid != null && !currentGuardUids.has(d.uid);
                       const rowBg = !d.linked ? 'bg-red-50/60' : isExpired ? 'bg-orange-50/60' : '';
                       return (
                         <tr key={`${d.roleName}-${idx}`} className={`border-b border-[#f6f7f8] ${rowBg}`}>
@@ -315,12 +315,13 @@ export default function AnalyticsPage() {
                       <th className="pb-2 font-medium text-[#61666d]">最近托管日期</th>
                       <th className="pb-2 font-medium text-[#61666d]">距今天数</th>
                       <th className="pb-2 font-medium text-[#61666d]">平均间隔</th>
+                      <th className="pb-2 font-medium text-[#61666d]" title="B 站累计实际付费天数，中断期不计">累计付费</th>
                       <th className="pb-2 font-medium text-[#61666d]">状态</th>
                     </tr>
                   </thead>
                   <tbody>
                     {paginatedData.map((d, idx) => {
-                      const isExpired = d.linked && currentGuardNames.size > 0 && !currentGuardNames.has(d.roleName);
+                      const isExpired = d.linked && currentGuardUids.size > 0 && d.uid != null && !currentGuardUids.has(d.uid);
                       const rowBg = !d.linked ? 'bg-red-50/60' : isExpired ? 'bg-orange-50/60' : '';
                       return (
                         <tr key={`${d.captainId ?? d.roleName}-${idx}`} className={`border-b border-[#f6f7f8] ${rowBg}`}>
@@ -337,13 +338,14 @@ export default function AnalyticsPage() {
                           <td className="py-2 text-[#9499a0]">
                             {d.avgDaysInterval != null ? `${d.avgDaysInterval} 天/次` : '-'}
                           </td>
+                          <td className="py-2 text-[#61666d]">{d.accompanyDays != null ? `${d.accompanyDays} 天` : '-'}</td>
                           <td className="py-2 text-xs">
                             {!d.linked ? (
                               <span className="text-red-600">未关联舰长</span>
                             ) : d.neverHosted ? (
                               <span className="text-[#9499a0]">从未托管</span>
                             ) : isExpired ? (
-                              <span className="text-orange-600">已过期</span>
+                              <span className="text-orange-600">已下舰</span>
                             ) : (
                               <span className="text-[#9499a0]">正常</span>
                             )}

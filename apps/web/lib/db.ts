@@ -72,6 +72,10 @@ function migrateCaptainsColumns(db: Database): boolean {
     db.run('ALTER TABLE captains ADD COLUMN bilibili_face_url TEXT');
     changed = true;
   }
+  if (!cols.has('accompany_days')) {
+    db.run('ALTER TABLE captains ADD COLUMN accompany_days INTEGER');
+    changed = true;
+  }
   return changed;
 }
 
@@ -194,6 +198,7 @@ function migrate(db: Database): void {
       shipped_at INTEGER,
       avatar_filename TEXT,
       bilibili_face_url TEXT,
+      accompany_days INTEGER,
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL
     );
@@ -373,6 +378,8 @@ export type CaptainRow = {
   shipped_at: number | null;
   avatar_filename: string | null;
   bilibili_face_url: string | null;
+  /** B 站大航海榜单 accompany：累计实际付费在舰天数（中断期不计），同步时更新 */
+  accompany_days: number | null;
   created_at: number;
   updated_at: number;
 };
@@ -401,6 +408,12 @@ function readCaptainRow(raw: Record<string, unknown>): CaptainRow {
     avatar_filename: raw.avatar_filename == null ? null : String(raw.avatar_filename),
     bilibili_face_url:
       raw.bilibili_face_url == null || raw.bilibili_face_url === '' ? null : String(raw.bilibili_face_url),
+    accompany_days: (() => {
+      const v = raw.accompany_days;
+      if (v == null || v === '') return null;
+      const n = Number(v);
+      return Number.isFinite(n) && n >= 0 ? Math.trunc(n) : null;
+    })(),
     created_at: Number(raw.created_at ?? 0),
     updated_at: Number(raw.updated_at ?? 0),
   };
@@ -409,7 +422,7 @@ function readCaptainRow(raw: Record<string, unknown>): CaptainRow {
 export async function listCaptains(): Promise<CaptainRow[]> {
   const db = await getCaptainsDb();
   const stmt = db.prepare(
-    'SELECT id, uid, id_name, remark_name, note, wechat_remark, game_id_remark, ship_tier, shipped_at, avatar_filename, bilibili_face_url, created_at, updated_at FROM captains ORDER BY updated_at DESC, id DESC',
+    'SELECT id, uid, id_name, remark_name, note, wechat_remark, game_id_remark, ship_tier, shipped_at, avatar_filename, bilibili_face_url, accompany_days, created_at, updated_at FROM captains ORDER BY updated_at DESC, id DESC',
   );
   const rows: CaptainRow[] = [];
   while (stmt.step()) {
@@ -422,7 +435,7 @@ export async function listCaptains(): Promise<CaptainRow[]> {
 export async function getCaptainById(id: number): Promise<CaptainRow | null> {
   const db = await getCaptainsDb();
   const stmt = db.prepare(
-    'SELECT id, uid, id_name, remark_name, note, wechat_remark, game_id_remark, ship_tier, shipped_at, avatar_filename, bilibili_face_url, created_at, updated_at FROM captains WHERE id = ?',
+    'SELECT id, uid, id_name, remark_name, note, wechat_remark, game_id_remark, ship_tier, shipped_at, avatar_filename, bilibili_face_url, accompany_days, created_at, updated_at FROM captains WHERE id = ?',
   );
   stmt.bind([id]);
   if (!stmt.step()) {
@@ -439,7 +452,7 @@ export async function getCaptainByUid(uid: string): Promise<CaptainRow | null> {
   if (!u) return null;
   const db = await getCaptainsDb();
   const stmt = db.prepare(
-    'SELECT id, uid, id_name, remark_name, note, wechat_remark, game_id_remark, ship_tier, shipped_at, avatar_filename, bilibili_face_url, created_at, updated_at FROM captains WHERE uid = ?',
+    'SELECT id, uid, id_name, remark_name, note, wechat_remark, game_id_remark, ship_tier, shipped_at, avatar_filename, bilibili_face_url, accompany_days, created_at, updated_at FROM captains WHERE uid = ?',
   );
   stmt.bind([u]);
   if (!stmt.step()) {
@@ -461,6 +474,7 @@ export async function createCaptain(input: {
   ship_tier: string | null;
   shipped_at: number | null;
   bilibili_face_url?: string | null;
+  accompany_days?: number | null;
 }): Promise<number> {
   const db = await getCaptainsDb();
   const now = Date.now();
@@ -468,8 +482,8 @@ export async function createCaptain(input: {
   const gid = input.game_id_remark ?? null;
   const face = input.bilibili_face_url ?? null;
   db.run(
-    'INSERT INTO captains (uid, id_name, remark_name, note, wechat_remark, game_id_remark, ship_tier, shipped_at, avatar_filename, bilibili_face_url, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)',
-    [input.uid, input.id_name, input.remark_name, input.note, wx, gid, input.ship_tier, input.shipped_at, face, now, now],
+    'INSERT INTO captains (uid, id_name, remark_name, note, wechat_remark, game_id_remark, ship_tier, shipped_at, avatar_filename, bilibili_face_url, accompany_days, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)',
+    [input.uid, input.id_name, input.remark_name, input.note, wx, gid, input.ship_tier, input.shipped_at, face, input.accompany_days ?? null, now, now],
   );
   const rid = db.exec('SELECT last_insert_rowid() AS id');
   const id = Number(rid[0]?.values[0]?.[0] ?? 0);
@@ -490,6 +504,7 @@ export async function updateCaptain(
     shipped_at?: number | null;
     avatar_filename?: string | null;
     bilibili_face_url?: string | null;
+    accompany_days?: number | null;
   },
 ): Promise<boolean> {
   const db = await getCaptainsDb();
@@ -505,10 +520,11 @@ export async function updateCaptain(
   const shipped_at = patch.shipped_at !== undefined ? patch.shipped_at : cur.shipped_at;
   const avatar_filename = patch.avatar_filename !== undefined ? patch.avatar_filename : cur.avatar_filename;
   const bilibili_face_url = patch.bilibili_face_url !== undefined ? patch.bilibili_face_url : cur.bilibili_face_url;
+  const accompany_days = patch.accompany_days !== undefined ? patch.accompany_days : cur.accompany_days;
   const now = Date.now();
   db.run(
-    'UPDATE captains SET uid = ?, id_name = ?, remark_name = ?, note = ?, wechat_remark = ?, game_id_remark = ?, ship_tier = ?, shipped_at = ?, avatar_filename = ?, bilibili_face_url = ?, updated_at = ? WHERE id = ?',
-    [uid, id_name, remark_name, note, wechat_remark, game_id_remark, ship_tier, shipped_at, avatar_filename, bilibili_face_url, now, id],
+    'UPDATE captains SET uid = ?, id_name = ?, remark_name = ?, note = ?, wechat_remark = ?, game_id_remark = ?, ship_tier = ?, shipped_at = ?, avatar_filename = ?, bilibili_face_url = ?, accompany_days = ?, updated_at = ? WHERE id = ?',
+    [uid, id_name, remark_name, note, wechat_remark, game_id_remark, ship_tier, shipped_at, avatar_filename, bilibili_face_url, accompany_days, now, id],
   );
   persistDb(db);
   return true;

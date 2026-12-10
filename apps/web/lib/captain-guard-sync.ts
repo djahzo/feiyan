@@ -52,10 +52,17 @@ export async function syncCaptainsFromBilibiliGuardTab(): Promise<GuardSyncResul
         ship_tier: tier,
         shipped_at: null,
         bilibili_face_url: m.faceUrl,
+        accompany_days: m.accompanyDays,
       });
       created += 1;
     } else {
-      await updateCaptain(existing.id, { id_name: m.name, ship_tier: tier, bilibili_face_url: m.faceUrl });
+      await updateCaptain(existing.id, {
+        id_name: m.name,
+        ship_tier: tier,
+        bilibili_face_url: m.faceUrl,
+        // 接口偶发缺字段时保留旧值，不清空
+        ...(m.accompanyDays != null ? { accompany_days: m.accompanyDays } : {}),
+      });
       updated += 1;
     }
   }
@@ -67,7 +74,7 @@ export async function syncCaptainsFromBilibiliGuardTab(): Promise<GuardSyncResul
     fetchedCount: members.length,
     guardUids: members.map(m => m.uid),
     hint:
-      '大航海榜单接口不提供精确的「开通/续费时间」或合同到期日；本站到期仍依赖你填写的「上舰时间」+ 档位周期推算。' +
-      ' 已过期且已下榜的用户不会出现在本次拉取结果中，但库里原有记录不会被自动删除，可对照「到期」列手动清理或保留归档。',
+      '已同步「累计付费天数」（榜单 accompany，中断期不计）。榜单不提供开通/续费时间或到期日，是否在舰以当前是否在榜为准。' +
+      ' 已下舰的用户不会出现在本次拉取结果中，但库里原有记录不会被自动删除，可对照「在舰状态」列手动清理或保留归档。',
   };
 }

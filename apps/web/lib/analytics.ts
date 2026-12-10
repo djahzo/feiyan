@@ -23,6 +23,7 @@ export type CaptainFrequencyStats = {
   lastHostingDate: string | null;  // 历史最近一次托管日期
   daysSinceLastHosting: number | null; // 距离上次托管天数
   avgDaysInterval: number | null;      // 时间范围内平均间隔天数
+  accompanyDays: number | null;        // B 站累计实际付费在舰天数（同步时写入，中断期不计）
   linked: boolean;            // 是否对应舰长管理中的舰长
   neverHosted: boolean;       // 历史累计 0 次
 };
@@ -174,10 +175,11 @@ function buildCaptainStats(
       lastHostingDate: null,
       daysSinceLastHosting: null,
       avgDaysInterval: null,
+      accompanyDays: captain?.accompany_days ?? null,
       linked: captain != null,
       neverHosted: true,
     };
-    const bucket = { stats, rangeDates: [] };
+    const bucket: StatBucket = { stats, rangeDates: [] };
     buckets.set(key, bucket);
     return bucket;
   };
@@ -223,6 +225,7 @@ function buildCaptainStats(
       const span = daysBetween(dates[0], dates[dates.length - 1]);
       s.avgDaysInterval = Math.round(span / (dates.length - 1));
     }
+
   }
 
   return Array.from(buckets.values())
@@ -396,7 +399,7 @@ export function exportToCsv(data: CaptainFrequencyStats[] | DateHostingStats[]):
     const captainData = data as CaptainFrequencyStats[];
     const headers = [
       '舰长名称', 'UID', '本期次数', '历史累计次数', '扫号次数', '组排次数',
-      '最近托管日期', '距今天数', '平均间隔', '状态',
+      '最近托管日期', '距今天数', '平均间隔', '累计付费天数', '状态',
     ];
     const rows = captainData.map((d) => [
       d.roleName,
@@ -408,6 +411,7 @@ export function exportToCsv(data: CaptainFrequencyStats[] | DateHostingStats[]):
       d.lastHostingDate || '-',
       d.daysSinceLastHosting ?? '-',
       d.avgDaysInterval ?? '-',
+      d.accompanyDays ?? '-',
       !d.linked ? '未关联舰长' : d.neverHosted ? '从未托管' : '正常',
     ]);
 

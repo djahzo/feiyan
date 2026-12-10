@@ -27,6 +27,8 @@ export type CaptainApiDto = {
   shipTier: string | null;
   shipTierLabel: string | null;
   shippedAt: number | null;
+  /** 累计实际付费在舰天数（B 站榜单 accompany，同步时更新）；未同步为 null */
+  accompanyDays: number | null;
   expiresAt: number | null;
   expireStatus: 'none' | 'active' | 'expired';
   daysRemaining: number | null;
@@ -52,6 +54,7 @@ export function captainRowToDto(r: CaptainRow): CaptainApiDto {
     shipTier: tier,
     shipTierLabel: tier ? SHIP_TIER_LABEL[tier] : null,
     shippedAt,
+    accompanyDays: r.accompany_days,
     expiresAt,
     expireStatus: expireStatus,
     daysRemaining: daysRem,
