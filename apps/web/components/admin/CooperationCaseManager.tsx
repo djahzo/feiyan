@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { c } from '@/components/admin/admin-theme';
+import { useAutoRefresh } from '@/lib/use-auto-refresh';
 
 export type CooperationCaseDto = {
   id: number;
@@ -38,29 +39,38 @@ export default function CooperationCaseManager() {
   const [detailUrl, setDetailUrl] = useState('');
   const [sortOrder, setSortOrder] = useState('0');
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const load = useCallback(async (opts?: { background?: boolean }) => {
+    const background = opts?.background === true;
+    if (!background) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const res = await fetch('/api/admin/cooperation-cases', { credentials: 'include' });
       const body = (await res.json()) as { error?: string; data?: CooperationCaseDto[] };
       if (!res.ok) {
+        if (background) return;
         setError(body.error || '加载失败');
         setRows([]);
         return;
       }
+      if (background) setError(null);
       setRows(body.data ?? []);
     } catch {
+      if (background) return;
       setError('网络错误');
       setRows([]);
     } finally {
-      setLoading(false);
+      if (!background) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  // 编辑抽屉打开或有操作进行中时暂停自动刷新
+  useAutoRefresh(() => load({ background: true }), { enabled: !drawerOpen && !busy });
 
   useEffect(() => {
     if (!toast) return;

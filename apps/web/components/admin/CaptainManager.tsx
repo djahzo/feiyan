@@ -7,6 +7,7 @@ import type { CaptainApiDto } from '@/lib/captain-dto';
 import { avatarLabelFromNote, captainAvatarImgReferrerPolicy, captainAvatarImgSrc } from '@/lib/captain-avatar-placeholder';
 import { NOTE_MAX_LEN, SHIP_TIER_LABEL, SHIP_TIERS, CONTACT_REMARK_MAX_LEN, type ShipTier, computeExpiresAtMs, expiresStatus } from '@/lib/captain-ship';
 import { validateContactRemark } from '@/lib/captain-parse';
+import { useAutoRefresh } from '@/lib/use-auto-refresh';
 
 type CaptainDto = CaptainApiDto;
 
@@ -61,9 +62,12 @@ export default function CaptainManager() {
   const [file, setFile] = useState<File | null>(null);
   const [syncHint, setSyncHint] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const load = useCallback(async (opts?: { background?: boolean }) => {
+    const background = opts?.background === true;
+    if (!background) {
+      setLoading(true);
+      setError(null);
+    }
 
     // 并行加载舰长列表和当前榜单
     const [captainsRes, guardRes] = await Promise.allSettled([
@@ -72,7 +76,11 @@ export default function CaptainManager() {
         .then(res => res.ok ? res.json() : null)
     ]);
 
+    // 后台刷新失败时保留当前列表，不报错，等下一轮再试
+    if (background && (captainsRes.status !== 'fulfilled' || !captainsRes.value.ok)) return;
+
     try {
+      if (background) setError(null);
       if (captainsRes.status === 'fulfilled') {
         const r = captainsRes.value;
         if (!r.ok) {
@@ -94,16 +102,20 @@ export default function CaptainManager() {
         }
       }
     } catch {
+      if (background) return;
       setError('网络错误');
       setRows([]);
     } finally {
-      setLoading(false);
+      if (!background) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  // 编辑抽屉打开或有操作进行中时暂停自动刷新
+  useAutoRefresh(() => load({ background: true }), { enabled: !drawerOpen && !busy });
 
   useEffect(() => {
     if (!toast) return;

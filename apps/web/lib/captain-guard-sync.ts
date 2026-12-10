@@ -1,5 +1,5 @@
 import { bilibiliGuardLevelToShipTier } from '@/lib/captain-ship';
-import { fetchGuardTabTotalMembers } from '@/lib/bilibili-guard';
+import { getGuardTabTotalMembersCached } from '@/lib/bilibili-guard';
 import { getLiveStatus } from '@/lib/bilibili';
 import { createCaptain, getCaptainByUid, updateCaptain } from '@/lib/db';
 
@@ -28,7 +28,7 @@ export async function syncCaptainsFromBilibiliGuardTab(): Promise<GuardSyncResul
     throw new Error('无法获取直播间 room_id：请确认该 UID 已开通直播间，或稍后再试');
   }
 
-  const members = await fetchGuardTabTotalMembers(roomId, uid);
+  const members = await getGuardTabTotalMembersCached(roomId, uid, { force: true });
   let created = 0;
   let updated = 0;
   let skippedNoTier = 0;

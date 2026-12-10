@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { captainAvatarImgReferrerPolicy, captainAvatarImgSrc } from '@/lib/captain-avatar-placeholder';
 import { HOST_TYPE_LABEL } from '@/lib/hosting-types';
 import { addDaysIso } from '@/lib/hosting-todo-schedule';
+import { useAutoRefresh } from '@/lib/use-auto-refresh';
 import { isWeeklyRestDate, parseWeeklyRestDays, type IsoWeekday } from '@/lib/hosting-rest-days';
 import {
   isoDatesCurrentWeek,
@@ -420,9 +421,12 @@ export default function EdgeCalendarFloat() {
     return `${p.year}.${String(p.month).padStart(2, '0')}`;
   }, [weekStart]);
 
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    setLoadError(null);
+  const refresh = useCallback(async (opts?: { background?: boolean }) => {
+    const background = opts?.background === true;
+    if (!background) {
+      setLoading(true);
+      setLoadError(null);
+    }
     try {
       const res = await fetch(`/api/site/hosting-week?weekStart=${encodeURIComponent(weekStart)}`, {
         cache: 'no-store',
@@ -438,6 +442,8 @@ export default function EdgeCalendarFloat() {
         error?: string;
       };
       if (!res.ok) {
+        // 后台刷新失败时保留当前排班，等下一轮再试
+        if (background) return;
         setLoadError(body.error || '加载失败');
         setTodos([]);
         setLeaveDates([]);
@@ -445,25 +451,30 @@ export default function EdgeCalendarFloat() {
         setRestDays([]);
         return;
       }
+      if (background) setLoadError(null);
       if (body.data?.weekDates?.length) setWeekDates(body.data.weekDates);
       setTodos(body.data?.todos ?? []);
       setLeaveDates(body.data?.leaveDates ?? []);
       setRestDates(body.data?.restDates ?? []);
       setRestDays(parseWeeklyRestDays(body.data?.restDays));
     } catch {
+      if (background) return;
       setLoadError('网络错误');
       setTodos([]);
       setLeaveDates([]);
       setRestDates([]);
       setRestDays([]);
     } finally {
-      setLoading(false);
+      if (!background) setLoading(false);
     }
   }, [weekStart]);
 
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  // 页面长时间挂着：切回标签页或每 2 分钟静默刷新排班
+  useAutoRefresh(() => refresh({ background: true }));
 
   useEffect(() => {
     if (!open) return;

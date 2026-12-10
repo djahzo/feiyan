@@ -5,6 +5,7 @@ import EdgeCalendarFloat from '@/components/EdgeCalendarFloat';
 import SitePet from '@/components/SitePet';
 import { DEFAULT_SITE_CONFIG } from '@/lib/site-defaults';
 import type { SiteConfig } from '@/lib/site-config-types';
+import { useAutoRefresh } from '@/lib/use-auto-refresh';
 
 function fmt(n: number) {
   if (n >= 10000) return `${(n / 10000).toFixed(1)}万`;
@@ -41,28 +42,34 @@ export default function HomePage() {
     }
   }, []);
 
-  const loadData = useCallback(async () => {
-    setLoadError(null);
-    setLoading(true);
+  const loadData = useCallback(async (opts?: { background?: boolean }) => {
+    const background = opts?.background === true;
+    if (!background) {
+      setLoadError(null);
+      setLoading(true);
+    }
     try {
       const [u, l, v] = await Promise.all([
-        fetch('/api/bilibili/user').then(r => r.json()).catch(() => null),
-        fetch('/api/bilibili/live').then(r => r.json()).catch(() => null),
-        fetch('/api/bilibili/videos?pageSize=9').then(r => r.json()).catch(() => null),
+        fetch('/api/bilibili/user', { cache: 'no-store' }).then(r => r.json()).catch(() => null),
+        fetch('/api/bilibili/live', { cache: 'no-store' }).then(r => r.json()).catch(() => null),
+        fetch('/api/bilibili/videos?pageSize=9', { cache: 'no-store' }).then(r => r.json()).catch(() => null),
       ]);
-      setUserInfo(u?.data || null);
-      setLive(l?.data || null);
-      setVideos(v?.data?.videos || []);
-      setVideoTotal(v?.data?.total || 0);
+      // 后台刷新：某个接口失败时保留上一轮数据，不把页面清空
+      if (!background || u?.data) setUserInfo(u?.data || null);
+      if (!background || l?.data) setLive(l?.data || null);
+      if (!background || v?.data) {
+        setVideos(v?.data?.videos || []);
+        setVideoTotal(v?.data?.total || 0);
+      }
     } catch {
-      setLoadError('接口暂不可用，请确认已配置 BILIBILI_UID');
+      if (!background) setLoadError('接口暂不可用，请确认已配置 BILIBILI_UID');
     } finally {
-      setLoading(false);
+      if (!background) setLoading(false);
     }
   }, []);
 
-  useEffect(() => {
-    fetch('/api/site-config')
+  const loadSiteConfig = useCallback(() => {
+    fetch('/api/site-config', { cache: 'no-store' })
       .then(r => r.json() as Promise<{ data?: SiteConfig }>)
       .then(body => {
         if (body?.data) {
@@ -77,6 +84,10 @@ export default function HomePage() {
   }, []);
 
   useEffect(() => {
+    loadSiteConfig();
+  }, [loadSiteConfig]);
+
+  useEffect(() => {
     const onScroll = () => setShowTop(window.scrollY > 380);
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
@@ -88,6 +99,12 @@ export default function HomePage() {
   }, []);
 
   useEffect(() => { loadData(); }, [loadData]);
+
+  // 页面长时间挂着：切回标签页或每 5 分钟静默刷新资料、视频和站点配置
+  useAutoRefresh(() => {
+    void loadData({ background: true });
+    loadSiteConfig();
+  }, { intervalMs: 5 * 60 * 1000 });
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -199,7 +216,7 @@ export default function HomePage() {
               <h3 className="mt-5 text-xl font-bold text-[#222]">{cfg.emptyVideosTitle}</h3>
               <p className="mt-3 max-w-md text-sm leading-relaxed text-[#666]">{cfg.emptyVideosBody}</p>
               <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-                <button type="button" onClick={loadData} className="rounded-lg bg-[#0A0E14] px-5 py-2.5 text-sm font-medium text-white transition hover:bg-[#0A0E14]/90">刷新稿件</button>
+                <button type="button" onClick={() => void loadData()} className="rounded-lg bg-[#0A0E14] px-5 py-2.5 text-sm font-medium text-white transition hover:bg-[#0A0E14]/90">刷新稿件</button>
                 {userInfo?.mid && <a href={spaceUrl} target="_blank" rel="noopener noreferrer" className="rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-medium text-[#333] transition hover:bg-gray-50">去 B 站空间</a>}
               </div>
             </div>

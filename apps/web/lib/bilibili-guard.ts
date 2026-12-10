@@ -43,6 +43,86 @@ function parseGuardRow(row: unknown): BiliGuardMember | null {
   return { uid, name, guardLevel: gl, faceUrl, accompanyDays };
 }
 
+/**
+ * 榜单缓存：减少服务器 IP 直连 B 站的次数，避免被风控屏蔽。
+ * - 普通读取（后台页面轮询）在 CACHE_TTL_MS 内复用上次结果；
+ * - 同一时刻多个请求只发一轮 B 站请求，其余等待同一个 Promise；
+ * - B 站报错后进入 ERROR_COOLDOWN_MS 冷却期，期间不再请求，有旧数据就返回旧数据；
+ * - 手动同步（force）也至少间隔 FORCE_MIN_GAP_MS，防止连点。
+ * 挂在 globalThis 上，开发环境热重载后不丢失。
+ */
+const CACHE_TTL_MS = 5 * 60 * 1000;
+const FORCE_MIN_GAP_MS = 30 * 1000;
+const ERROR_COOLDOWN_MS = 2 * 60 * 1000;
+
+type GuardCacheState = {
+  key: string;
+  members: BiliGuardMember[] | null;
+  fetchedAt: number;
+  inflight: Promise<BiliGuardMember[]> | null;
+  errorAt: number;
+  errorMessage: string | null;
+};
+
+declare global {
+  // eslint-disable-next-line no-var
+  var __feiyan_guard_cache: GuardCacheState | undefined;
+}
+
+function guardCacheState(key: string): GuardCacheState {
+  const s = globalThis.__feiyan_guard_cache;
+  if (s && s.key === key) return s;
+  const fresh: GuardCacheState = { key, members: null, fetchedAt: 0, inflight: null, errorAt: 0, errorMessage: null };
+  globalThis.__feiyan_guard_cache = fresh;
+  return fresh;
+}
+
+/**
+ * 带缓存的大航海总榜。所有业务代码都应走这里，不要直接调 fetchGuardTabTotalMembers。
+ * @param force 手动同步时传 true：跳过 5 分钟缓存拉最新数据（仍受 30 秒最小间隔和报错冷却限制）
+ */
+export async function getGuardTabTotalMembersCached(
+  roomId: number,
+  ruid: string,
+  { force = false }: { force?: boolean } = {},
+): Promise<BiliGuardMember[]> {
+  const state = guardCacheState(`${roomId}:${ruid.trim()}`);
+  const now = Date.now();
+
+  if (state.inflight) return state.inflight;
+
+  const age = now - state.fetchedAt;
+  if (state.members && age < (force ? FORCE_MIN_GAP_MS : CACHE_TTL_MS)) return state.members;
+
+  if (now - state.errorAt < ERROR_COOLDOWN_MS) {
+    // 普通读取：冷却期内有旧数据就用旧数据
+    if (state.members && !force) return state.members;
+    const waitSec = Math.ceil((ERROR_COOLDOWN_MS - (now - state.errorAt)) / 1000);
+    throw new Error(`B站接口刚刚报错（${state.errorMessage ?? '未知错误'}），为避免被风控，请 ${waitSec} 秒后再试`);
+  }
+
+  const p = fetchGuardTabTotalMembers(roomId, ruid)
+    .then(members => {
+      state.members = members;
+      state.fetchedAt = Date.now();
+      state.errorAt = 0;
+      state.errorMessage = null;
+      return members;
+    })
+    .catch((e: unknown) => {
+      state.errorAt = Date.now();
+      state.errorMessage = e instanceof Error ? e.message : String(e);
+      // 普通读取失败时退回旧数据，页面不至于整块报错
+      if (state.members && !force) return state.members;
+      throw e;
+    })
+    .finally(() => {
+      state.inflight = null;
+    });
+  state.inflight = p;
+  return p;
+}
+
 /** 拉取直播间大航海总榜（typ=5），合并 top3 + list 并翻页；请求间带短延迟降低风控概率 */
 export async function fetchGuardTabTotalMembers(roomId: number, ruid: string): Promise<BiliGuardMember[]> {
   if (!Number.isFinite(roomId) || roomId <= 0) throw new Error('无效的直播间 room_id');

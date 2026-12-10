@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fetchAdminCaptainsList } from '@/lib/admin-captains-list';
+import { useAutoRefresh } from '@/lib/use-auto-refresh';
 import { T9_GROUP_KEYS, T9_GROUP_LABEL, preloadPinyinPro, t9GroupKeyForDisplayName } from '@/lib/captain-t9-group';
 import type { CaptainApiDto } from '@/lib/captain-dto';
 import { captainAvatarImgReferrerPolicy, captainAvatarImgSrc } from '@/lib/captain-avatar-placeholder';
@@ -265,10 +266,11 @@ export default function HostingTodoBoard() {
     };
   }, []);
 
-  const load = useCallback(async (opts?: { silent?: boolean }) => {
-    const silent = opts?.silent === true;
+  const load = useCallback(async (opts?: { silent?: boolean; background?: boolean }) => {
+    const silent = opts?.silent === true || opts?.background === true;
+    const background = opts?.background === true;
     if (!silent) setLoading(true);
-    setError(null);
+    if (!background) setError(null);
     try {
       const [todoRes, capR, guardRes] = await Promise.all([
         fetch('/api/admin/hosting-todos', { cache: 'no-store' }),
@@ -282,6 +284,9 @@ export default function HostingTodoBoard() {
         restDays?: unknown;
         error?: string;
       };
+      // 后台刷新失败时保留当前数据，不清空看板、不报错，等下一轮再试
+      if (background && (!todoRes.ok || !capR.ok)) return;
+      if (background) setError(null);
       if (!todoRes.ok) {
         setError(todoBody.error || '任务板加载失败');
         setRows([]);
@@ -335,12 +340,14 @@ export default function HostingTodoBoard() {
 
           // 如果有非舰长且未被抑制，显示警告
           const unsuppressed = Array.from(expiredInFuture).filter(name => !suppressedRef.current.has(name));
-          if (unsuppressed.length > 0) {
+          // 后台自动刷新不弹警告，避免用户关掉后每隔几分钟又弹出
+          if (unsuppressed.length > 0 && !background) {
             setShowExpiredWarning(true);
           }
         }
       }
     } catch {
+      if (background) return;
       setError('网络错误');
       setRows([]);
       setCaptains([]);
@@ -378,6 +385,21 @@ export default function HostingTodoBoard() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // 拖拽中（hoverDate 非空）、有操作进行中或弹窗/菜单打开时暂停，避免刷新打断操作
+  useAutoRefresh(() => load({ background: true }), {
+    enabled:
+      !busy &&
+      busyItemId === null &&
+      hoverDate === null &&
+      leaveDialogDate === null &&
+      !restPanelOpen &&
+      !pendingRestDrop &&
+      !deferPreview &&
+      !pendingWeek &&
+      !queueMenu &&
+      !showExpiredWarning,
+  });
 
   useEffect(() => {
     if (!toast) return;

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { getAdminFromRequest } from '@/lib/admin-session';
-import { fetchGuardTabTotalMembers } from '@/lib/bilibili-guard';
+import { getGuardTabTotalMembersCached } from '@/lib/bilibili-guard';
 import { getLiveStatus } from '@/lib/bilibili';
 
 export const runtime = 'nodejs';
@@ -27,7 +27,7 @@ export async function GET(_req: NextRequest) {
       return NextResponse.json({ error: '未找到直播间' }, { status: 400 });
     }
 
-    const members = await fetchGuardTabTotalMembers(roomId, uid);
+    const members = await getGuardTabTotalMembersCached(roomId, uid);
     const guardUids = members.map(m => m.uid);
     const guardNames = members.map(m => m.name);
 

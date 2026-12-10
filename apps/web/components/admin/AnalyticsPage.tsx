@@ -5,6 +5,7 @@ import { c } from '@/components/admin/admin-theme';
 import type { CaptainFrequencyStats, DateHostingStats, HostTypeDistribution, TimeRangeStats } from '@/lib/analytics';
 import { addDaysIso } from '@/lib/hosting-todo-schedule';
 import { todayIsoDate } from '@/lib/hosting-week-utils';
+import { useAutoRefresh } from '@/lib/use-auto-refresh';
 
 type TabType = 'summary' | 'captain-frequency' | 'date-hosting';
 
@@ -27,9 +28,12 @@ export default function AnalyticsPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize] = useState(20);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const load = useCallback(async (opts?: { background?: boolean }) => {
+    const background = opts?.background === true;
+    if (!background) {
+      setLoading(true);
+      setError(null);
+    }
 
     // 并行获取当前大航海榜单
     const guardPromise = fetch('/api/admin/captains/current-guard-list', { credentials: 'include' })
@@ -55,23 +59,29 @@ export default function AnalyticsPage() {
         if (!res.ok) throw new Error('加载失败');
         const json = await res.json();
         setCaptainFreqData(json.data);
-        setCurrentPage(1);
+        // 后台刷新保留当前页码
+        if (!background) setCurrentPage(1);
       } else if (activeTab === 'date-hosting') {
         const res = await fetch(`/api/admin/analytics?type=date-hosting&startDate=${startDate}&endDate=${endDate}`);
         if (!res.ok) throw new Error('加载失败');
         const json = await res.json();
         setDateHostingData(json.data);
       }
+      if (background) setError(null);
     } catch (err) {
+      // 后台刷新失败保留当前数据，等下一轮再试
+      if (background) return;
       setError(err instanceof Error ? err.message : '加载失败');
     } finally {
-      setLoading(false);
+      if (!background) setLoading(false);
     }
   }, [activeTab, startDate, endDate]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  useAutoRefresh(() => load({ background: true }));
 
   const exportCsv = async (type: 'captain-frequency' | 'date-hosting') => {
     try {
