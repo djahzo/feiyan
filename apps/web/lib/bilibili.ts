@@ -11,17 +11,111 @@ const headers = {
   'Accept': 'application/json',
 };
 
-const cache = new Map<string, { data: unknown; ts: number }>();
-const TTL = 5 * 60 * 1000;
+/**
+ * B 站空间接口（acc/info、动态）在 WBI 签名之外还会做设备指纹校验：
+ * 没有 buvid3 cookie 或者缺少 dm_* 参数时返回 -352「风控校验失败」。
+ * 这几个值是浏览器端生成的静态指纹，服务端固定传即可。
+ */
+const DM_PARAMS = {
+  dm_img_list: '[]',
+  dm_img_str: 'V2ViR0wgMS4wIChPcGVuR0wgRVMgMi4wIENocm9taXVtKQ',
+  dm_cover_img_str:
+    'QU5HTEUgKEludGVsLCBJbnRlbChSKSBVSEQgR3JhcGhpY3MgNjMwICgweDAwMDAzRTlCKSBEaXJlY3QzRDExIHZzXzVfMCBwc181XzApLCBvciBzaW1pbGFy',
+  dm_img_inter: '{"ds":[],"wh":[0,0,0],"of":[0,0,0]}',
+};
 
-function getCache<T>(key: string): T | null {
-  const item = cache.get(key);
-  if (item && Date.now() - item.ts < TTL) return item.data as T;
-  cache.delete(key);
-  return null;
+/** buvid3/buvid4 由 B 站下发，有效期很长，进程内复用即可 */
+let buvidCookie: { value: string; ts: number } | null = null;
+const BUVID_TTL = 12 * 60 * 60 * 1000;
+
+async function getBuvidCookie(): Promise<string> {
+  if (buvidCookie && Date.now() - buvidCookie.ts < BUVID_TTL) return buvidCookie.value;
+  try {
+    const { data } = await axios.get(`${BASE}/x/frontend/finger/spi`, { headers, timeout: 10000 });
+    const b3: string = data?.data?.b_3 || '';
+    const b4: string = data?.data?.b_4 || '';
+    if (b3) {
+      buvidCookie = { value: `buvid3=${b3}${b4 ? `; buvid4=${b4}` : ''}`, ts: Date.now() };
+      return buvidCookie.value;
+    }
+  } catch {
+    // 拿不到就不带 cookie，部分接口仍可访问
+  }
+  return '';
 }
-function setCache(key: string, data: unknown) {
-  cache.set(key, { data, ts: Date.now() });
+
+async function apiHeaders(): Promise<Record<string, string>> {
+  const cookie = await getBuvidCookie();
+  return cookie ? { ...headers, Cookie: cookie } : headers;
+}
+
+/**
+ * 缓存策略：避免服务器 IP 直连 B 站被风控。
+ *
+ * - 成功结果按各自 TTL 命中，TTL 必须明显长于前端刷新间隔，否则每次都必然 miss。
+ * - 失败（含风控 -412/-352）进入冷却期，冷却期内不再打 B 站：
+ *   有旧数据就返回旧数据（stale-while-error），没有就快速失败。
+ * - 同一 key 的并发请求合并成一个上游请求。
+ * - 状态挂在 globalThis 上，避免 dev 热更新重新实例化模块时被清空。
+ */
+type CacheEntry<T> = {
+  data?: T;
+  /** 数据写入时间 */
+  ts: number;
+  /** 冷却截止时间戳：在此之前不再请求上游 */
+  errorUntil?: number;
+  error?: string;
+  inflight?: Promise<T>;
+};
+
+const CACHE_KEY = '__feiyan_bilibili_cache';
+const g = globalThis as typeof globalThis & { [CACHE_KEY]?: Map<string, CacheEntry<unknown>> };
+const cache: Map<string, CacheEntry<unknown>> = g[CACHE_KEY] ?? new Map<string, CacheEntry<unknown>>();
+g[CACHE_KEY] = cache;
+
+export const TTL = {
+  /** 用户资料基本不变 */
+  user: 30 * 60 * 1000,
+  /** 直播状态需要及时，但允许略陈旧；前端 60s 轮询，这里 3 分钟才真正回源一次 */
+  live: 3 * 60 * 1000,
+  videos: 20 * 60 * 1000,
+  dynamics: 20 * 60 * 1000,
+};
+
+/** 上游失败后的冷却时间：期间完全不碰 B 站 */
+const ERROR_COOLDOWN_MS = 3 * 60 * 1000;
+
+async function cached<T>(key: string, ttlMs: number, fetcher: () => Promise<T>): Promise<T> {
+  const now = Date.now();
+  const entry = cache.get(key) as CacheEntry<T> | undefined;
+
+  if (entry?.inflight) return entry.inflight;
+  if (entry?.data !== undefined && now - entry.ts < ttlMs) return entry.data;
+  if (entry?.errorUntil && now < entry.errorUntil) {
+    if (entry.data !== undefined) return entry.data;
+    throw new Error(entry.error || 'B 站接口暂时不可用，请稍后再试');
+  }
+
+  const prev = entry;
+  const inflight = (async () => {
+    try {
+      const data = await fetcher();
+      cache.set(key, { data, ts: Date.now() });
+      return data;
+    } catch (err) {
+      // 保留旧数据供降级使用，同时标记冷却，冷却期内不再打上游
+      cache.set(key, {
+        data: prev?.data,
+        ts: prev?.ts ?? 0,
+        errorUntil: Date.now() + ERROR_COOLDOWN_MS,
+        error: err instanceof Error ? err.message : 'B 站接口暂时不可用，请稍后再试',
+      });
+      throw err;
+    }
+  })();
+
+  cache.set(key, { ...(prev ?? { ts: 0 }), inflight });
+  return inflight;
 }
 
 // WBI 签名
@@ -68,60 +162,65 @@ async function getWbiKeys(): Promise<{ imgKey: string; subKey: string }> {
 }
 
 export async function getUserInfo(uid: string): Promise<BilibiliUserInfo> {
-  const key = `user_${uid}`;
-  const cached = getCache<BilibiliUserInfo>(key);
-  if (cached) return cached;
-  const { data } = await axios.get(`${BASE}/x/space/acc/info`, { params: { mid: uid }, headers, timeout: 10000 });
-  if (data.code !== 0) throw new Error(data.message);
-  setCache(key, data.data);
-  return data.data;
+  return cached(`user_${uid}`, TTL.user, async () => {
+    const { imgKey, subKey } = await getWbiKeys();
+    const query = encWbi({ mid: uid, ...DM_PARAMS }, imgKey, subKey);
+    const { data } = await axios.get(`${BASE}/x/space/wbi/acc/info?${query}`, {
+      headers: await apiHeaders(), timeout: 10000,
+    });
+    if (data.code !== 0) throw new Error(data.message || `B 站返回错误码 ${data.code}`);
+    return data.data as BilibiliUserInfo;
+  });
 }
 
 export async function getLiveStatus(uid: string): Promise<BilibiliLiveStatus> {
-  const key = `live_${uid}`;
-  const cached = getCache<BilibiliLiveStatus>(key);
-  if (cached) return cached;
-  const { data } = await axios.get(`${LIVE_BASE}/room/v1/Room/get_status_info_by_uids`, {
-    params: { 'uids[]': uid }, headers, timeout: 10000,
+  return cached(`live_${uid}`, TTL.live, async () => {
+    const { data } = await axios.get(`${LIVE_BASE}/room/v1/Room/get_status_info_by_uids`, {
+      params: { 'uids[]': uid }, headers, timeout: 10000,
+    });
+    if (data.code !== 0) throw new Error(data.message || `B 站直播接口返回错误码 ${data.code}`);
+    const info = data.data?.[uid];
+    return {
+      live_status: info?.live_status || 0,
+      room_id: info?.room_id || 0,
+      title: info?.title || '',
+      cover: info?.cover_from_user || info?.cover || '',
+      url: info?.room_id ? `https://live.bilibili.com/${info.room_id}` : '',
+    };
   });
-  const info = data.code === 0 ? data.data?.[uid] : null;
-  const result: BilibiliLiveStatus = {
-    live_status: info?.live_status || 0,
-    room_id: info?.room_id || 0,
-    title: info?.title || '',
-    cover: info?.cover_from_user || info?.cover || '',
-    url: info?.room_id ? `https://live.bilibili.com/${info.room_id}` : '',
-  };
-  setCache(key, result);
-  return result;
 }
 
 export async function getVideoList(uid: string, page = 1, pageSize = 30): Promise<{ videos: BilibiliVideo[]; total: number }> {
-  const key = `videos_${uid}_${page}_${pageSize}`;
-  const cached = getCache<{ videos: BilibiliVideo[]; total: number }>(key);
-  if (cached) return cached;
+  return cached(`videos_${uid}_${page}_${pageSize}`, TTL.videos, async () => {
+    const { imgKey, subKey } = await getWbiKeys();
+    const params = { mid: uid, pn: page, ps: Math.min(pageSize, 50), order: 'pubdate' };
+    const signedQuery = encWbi(params as Record<string, string | number>, imgKey, subKey);
 
-  const { imgKey, subKey } = await getWbiKeys();
-  const params = { mid: uid, pn: page, ps: Math.min(pageSize, 50), order: 'pubdate' };
-  const signedQuery = encWbi(params as Record<string, string | number>, imgKey, subKey);
-
-  const { data } = await axios.get(`${BASE}/x/space/wbi/arc/search?${signedQuery}`, {
-    headers, timeout: 10000,
+    const { data } = await axios.get(`${BASE}/x/space/wbi/arc/search?${signedQuery}`, {
+      headers, timeout: 10000,
+    });
+    // 风控返回的空列表不能当成真实数据缓存，否则页面会静默空掉 20 分钟
+    if (data.code !== 0) throw new Error(data.message || `B 站稿件接口返回错误码 ${data.code}`);
+    return {
+      videos: data.data?.list?.vlist || [],
+      total: data.data?.page?.count || 0,
+    };
   });
-  if (data.code !== 0) return { videos: [], total: 0 };
-  const result = { videos: data.data.list.vlist || [], total: data.data.page?.count || 0 };
-  setCache(key, result);
-  return result;
 }
 
 export async function getDynamicList(uid: string): Promise<BilibiliDynamicItem[]> {
-  const key = `dynamics_${uid}`;
-  const cached = getCache<BilibiliDynamicItem[]>(key);
-  if (cached) return cached;
-  const { data } = await axios.get(`${BASE}/x/polymer/web-dynamic/v1/feed/space`, {
-    params: { host_mid: uid }, headers, timeout: 10000,
+  return cached(`dynamics_${uid}`, TTL.dynamics, async () => {
+    const { imgKey, subKey } = await getWbiKeys();
+    const query = encWbi({
+      host_mid: uid,
+      features: 'itemOpusStyle,listOnlyfans,opusBigCover,onlyfansVote',
+      platform: 'web',
+      ...DM_PARAMS,
+    }, imgKey, subKey);
+    const { data } = await axios.get(`${BASE}/x/polymer/web-dynamic/v1/feed/space?${query}`, {
+      headers: await apiHeaders(), timeout: 10000,
+    });
+    if (data.code !== 0) throw new Error(data.message || `B 站动态接口返回错误码 ${data.code}`);
+    return (data.data?.items || []) as BilibiliDynamicItem[];
   });
-  const items = data.code === 0 ? (data.data?.items || []) : [];
-  setCache(key, items);
-  return items;
 }
