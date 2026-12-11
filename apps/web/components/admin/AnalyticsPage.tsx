@@ -170,12 +170,7 @@ export default function AnalyticsPage() {
 
         {!loading && !error && activeTab === 'summary' && summaryData && (
           <div className="space-y-6">
-            <div className="grid grid-cols-5 gap-4">
-              <div className={c.card}>
-                <p className={`text-sm ${c.sub}`} title="B 站榜单累计实际付费在舰天数之和，中断期不计；不受时间范围影响">总陪伴天数</p>
-                <p className="mt-2 text-3xl font-bold text-[#fb7299]">{summaryData.totalAccompanyDays}</p>
-                <p className="mt-1 text-xs text-[#9499a0]">{summaryData.accompanyCaptains} 位舰长累计（同步榜单时更新）</p>
-              </div>
+            <div className="grid grid-cols-4 gap-4">
               <div className={c.card}>
                 <p className={`text-sm ${c.sub}`}>总托管天数</p>
                 <p className="mt-2 text-3xl font-bold">{summaryData.hostingDays}</p>
@@ -260,6 +255,7 @@ export default function AnalyticsPage() {
                       <th className="pb-2 font-medium text-[#61666d]">平均间隔</th>
                       <th className="pb-2 font-medium text-[#61666d]">最近托管</th>
                       <th className="pb-2 font-medium text-[#61666d]">距今天数</th>
+                      <th className="pb-2 font-medium text-[#61666d]" title="B 站累计实际付费天数，中断期不计">总陪伴天数</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -292,6 +288,7 @@ export default function AnalyticsPage() {
                           </td>
                           <td className="py-2 text-[#61666d]">{d.lastHostingDate || '-'}</td>
                           <td className="py-2 text-[#9499a0]">{d.daysSinceLastHosting ?? '-'}</td>
+                          <td className="py-2 text-[#61666d]">{d.accompanyDays != null ? `${d.accompanyDays} 天` : '-'}</td>
                         </tr>
                       );
                     })}
