@@ -241,7 +241,7 @@ export default function AnalyticsPage() {
             <div className={c.card}>
               <h3 className="text-lg font-semibold">扫号频率榜单</h3>
               <p className="mt-1 text-xs text-[#9499a0]">
-                舰长管理全部 {summaryData.totalCaptains} 位（含 0 次），按距今天数降序（最久没托管的在前），同天数按近三次平均间隔降序
+                舰长管理全部 {summaryData.totalCaptains} 位（含 0 次），当前在舰舰长在前、已下舰的在后，每组内没有近三次数据的排在后面；组内按距今天数降序（最久没托管的在前），同天数按近三次平均间隔降序
               </p>
               <div className="mt-4 overflow-x-auto">
                 <table className="w-full text-sm">
@@ -255,7 +255,19 @@ export default function AnalyticsPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {summaryData.topScanFrequency.map((d, idx) => {
+                    {[...summaryData.topScanFrequency]
+                      // 分组：在舰 → 已下舰 → 未关联；每组内有近三次数据的在前、没数据的在后；
+                      // 组内保持后端的距今天数排序（sort 稳定）
+                      .sort((a, b) => {
+                        const rank = (d: CaptainFrequencyStats) => {
+                          const noData = d.recentAvgInterval == null ? 1 : 0;
+                          if (!d.linked) return 4 + noData;
+                          const expired = currentGuardUids.size > 0 && d.uid != null && !currentGuardUids.has(d.uid);
+                          return (expired ? 2 : 0) + noData;
+                        };
+                        return rank(a) - rank(b);
+                      })
+                      .map((d, idx) => {
                       const isExpired = d.linked && currentGuardUids.size > 0 && d.uid != null && !currentGuardUids.has(d.uid);
                       const rowBg = !d.linked ? 'bg-red-50/60' : isExpired ? 'bg-orange-50/60' : '';
                       return (
