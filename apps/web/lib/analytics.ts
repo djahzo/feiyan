@@ -59,6 +59,8 @@ export type TimeRangeStats = {
   neverHostedCaptains: number;    // 历史累计从未托管的舰长数
   unlinkedTodoCount: number;      // 挂不上舰长的历史记录条数
   unlinkedNames: string[];        // 挂不上舰长的历史记录名称
+  totalAccompanyDays: number;     // 全部舰长累计付费在舰天数之和（B 站榜单 accompany，不受时间范围影响）
+  accompanyCaptains: number;      // 有累计付费天数数据的舰长数
   captainFrequencies: CaptainFrequencyStats[];
   hostTypeDistribution: HostTypeDistribution;
   topScanFrequency: CaptainFrequencyStats[];  // 扫号频率榜单（全部舰长）
@@ -367,6 +369,7 @@ export function getTimeRangeStats(
 
   const linkedRows = captainFrequencies.filter((s) => s.linked);
   const unlinkedRows = captainFrequencies.filter((s) => !s.linked);
+  const accompanyRows = captains.filter((c) => c.accompany_days != null);
 
   return {
     startDate,
@@ -380,6 +383,8 @@ export function getTimeRangeStats(
     neverHostedCaptains: linkedRows.filter((s) => s.neverHosted).length,
     unlinkedTodoCount: unlinkedRows.reduce((sum, s) => sum + s.allTimeCount, 0),
     unlinkedNames: unlinkedRows.map((s) => s.roleName),
+    totalAccompanyDays: accompanyRows.reduce((sum, c) => sum + (c.accompany_days ?? 0), 0),
+    accompanyCaptains: accompanyRows.length,
     captainFrequencies,
     hostTypeDistribution,
     topScanFrequency,

@@ -170,7 +170,12 @@ export default function AnalyticsPage() {
 
         {!loading && !error && activeTab === 'summary' && summaryData && (
           <div className="space-y-6">
-            <div className="grid grid-cols-4 gap-4">
+            <div className="grid grid-cols-5 gap-4">
+              <div className={c.card}>
+                <p className={`text-sm ${c.sub}`} title="B 站榜单累计实际付费在舰天数之和，中断期不计；不受时间范围影响">总陪伴天数</p>
+                <p className="mt-2 text-3xl font-bold text-[#fb7299]">{summaryData.totalAccompanyDays}</p>
+                <p className="mt-1 text-xs text-[#9499a0]">{summaryData.accompanyCaptains} 位舰长累计（同步榜单时更新）</p>
+              </div>
               <div className={c.card}>
                 <p className={`text-sm ${c.sub}`}>总托管天数</p>
                 <p className="mt-2 text-3xl font-bold">{summaryData.hostingDays}</p>
