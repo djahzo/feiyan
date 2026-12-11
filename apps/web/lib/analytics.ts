@@ -23,6 +23,8 @@ export type CaptainFrequencyStats = {
   lastHostingDate: string | null;  // 历史最近一次托管日期
   daysSinceLastHosting: number | null; // 距离上次托管天数
   avgDaysInterval: number | null;      // 时间范围内平均间隔天数
+  recentAvgInterval: number | null;    // 最近 3 个托管日的平均间隔（不足 3 次按实际次数；少于 2 次为 null）
+  recentSampleCount: number;           // 参与近三次计算的托管日数量（0~3）
   accompanyDays: number | null;        // B 站累计实际付费在舰天数（同步时写入，中断期不计）
   linked: boolean;            // 是否对应舰长管理中的舰长
   neverHosted: boolean;       // 历史累计 0 次
@@ -59,8 +61,6 @@ export type TimeRangeStats = {
   neverHostedCaptains: number;    // 历史累计从未托管的舰长数
   unlinkedTodoCount: number;      // 挂不上舰长的历史记录条数
   unlinkedNames: string[];        // 挂不上舰长的历史记录名称
-  totalAccompanyDays: number;     // 全部舰长累计付费在舰天数之和（B 站榜单 accompany，不受时间范围影响）
-  accompanyCaptains: number;      // 有累计付费天数数据的舰长数
   captainFrequencies: CaptainFrequencyStats[];
   hostTypeDistribution: HostTypeDistribution;
   topScanFrequency: CaptainFrequencyStats[];  // 扫号频率榜单（全部舰长）
@@ -139,6 +139,7 @@ function resolveCaptain(todo: HostingTodoRow, index: CaptainIndex): CaptainRow |
 type StatBucket = {
   stats: CaptainFrequencyStats;
   rangeDates: string[];
+  pastDates: Set<string>;  // 截至今天的托管日（同一天多条只算一次）
 };
 
 /**
@@ -177,11 +178,13 @@ function buildCaptainStats(
       lastHostingDate: null,
       daysSinceLastHosting: null,
       avgDaysInterval: null,
+      recentAvgInterval: null,
+      recentSampleCount: 0,
       accompanyDays: captain?.accompany_days ?? null,
       linked: captain != null,
       neverHosted: true,
     };
-    const bucket: StatBucket = { stats, rangeDates: [] };
+    const bucket: StatBucket = { stats, rangeDates: [], pastDates: new Set() };
     buckets.set(key, bucket);
     return bucket;
   };
@@ -203,6 +206,7 @@ function buildCaptainStats(
     if (todo.todo_date <= today) {
       s.allTimeCount++;
       s.neverHosted = false;
+      bucket.pastDates.add(todo.todo_date);
       if (!s.lastHostingDate || todo.todo_date > s.lastHostingDate) {
         s.lastHostingDate = todo.todo_date;
       }
@@ -226,6 +230,13 @@ function buildCaptainStats(
       const dates = [...bucket.rangeDates].sort();
       const span = daysBetween(dates[0], dates[dates.length - 1]);
       s.avgDaysInterval = Math.round(span / (dates.length - 1));
+    }
+    // 近三次平均间隔：按托管日倒推最近 3 次（不足 3 次按实际次数），与时间范围无关
+    const recent = [...bucket.pastDates].sort().slice(-3);
+    s.recentSampleCount = recent.length;
+    if (recent.length >= 2) {
+      const span = daysBetween(recent[0], recent[recent.length - 1]);
+      s.recentAvgInterval = Math.round(span / (recent.length - 1));
     }
 
   }
@@ -322,7 +333,8 @@ export function analyzeHostTypeDistribution(
 
 /**
  * 获取扫号频率榜单（全部舰长，含 0 次）
- * 按历史累计托管次数降序，同频率的按距今最久排序
+ * 按距今天数降序（最久没托管的在前），同距今天数按近三次平均间隔降序；
+ * 从未托管的排在有记录的舰长之后，未关联的历史记录排最后。
  * 仅统计已发生的托管（todo_date <= 今天），不计入未来排期
  */
 export function getTopScanFrequency(
@@ -334,15 +346,17 @@ export function getTopScanFrequency(
   // 时间范围放开到「全部历史 → 今天」，得到历史累计口径
   const all = buildCaptainStats(todos, captains, '2000-01-01', today);
 
-  // 榜单按历史累计排序；累计次数写回 totalCount 以复用同一张表
   const sorted = all
     .map((s) => ({ ...s, totalCount: s.allTimeCount }))
     .sort((a, b) => {
       if (a.linked !== b.linked) return a.linked ? -1 : 1;
-      if (b.totalCount !== a.totalCount) return b.totalCount - a.totalCount;
+      if (a.neverHosted !== b.neverHosted) return a.neverHosted ? 1 : -1;
       const aDays = a.daysSinceLastHosting ?? 0;
       const bDays = b.daysSinceLastHosting ?? 0;
       if (bDays !== aDays) return bDays - aDays;
+      const aAvg = a.recentAvgInterval ?? -1;
+      const bAvg = b.recentAvgInterval ?? -1;
+      if (bAvg !== aAvg) return bAvg - aAvg;
       return a.roleName.localeCompare(b.roleName, 'zh-CN');
     });
 
@@ -369,7 +383,6 @@ export function getTimeRangeStats(
 
   const linkedRows = captainFrequencies.filter((s) => s.linked);
   const unlinkedRows = captainFrequencies.filter((s) => !s.linked);
-  const accompanyRows = captains.filter((c) => c.accompany_days != null);
 
   return {
     startDate,
@@ -383,8 +396,6 @@ export function getTimeRangeStats(
     neverHostedCaptains: linkedRows.filter((s) => s.neverHosted).length,
     unlinkedTodoCount: unlinkedRows.reduce((sum, s) => sum + s.allTimeCount, 0),
     unlinkedNames: unlinkedRows.map((s) => s.roleName),
-    totalAccompanyDays: accompanyRows.reduce((sum, c) => sum + (c.accompany_days ?? 0), 0),
-    accompanyCaptains: accompanyRows.length,
     captainFrequencies,
     hostTypeDistribution,
     topScanFrequency,

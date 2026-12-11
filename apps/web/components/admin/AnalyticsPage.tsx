@@ -241,7 +241,7 @@ export default function AnalyticsPage() {
             <div className={c.card}>
               <h3 className="text-lg font-semibold">扫号频率榜单</h3>
               <p className="mt-1 text-xs text-[#9499a0]">
-                舰长管理全部 {summaryData.totalCaptains} 位（含 0 次），按历史累计托管次数降序，同频率按距今最久排序
+                舰长管理全部 {summaryData.totalCaptains} 位（含 0 次），按距今天数降序（最久没托管的在前），同天数按近三次平均间隔降序
               </p>
               <div className="mt-4 overflow-x-auto">
                 <table className="w-full text-sm">
@@ -249,11 +249,7 @@ export default function AnalyticsPage() {
                     <tr className="text-left">
                       <th className="pb-2 font-medium text-[#61666d]">排名</th>
                       <th className="pb-2 font-medium text-[#61666d]">舰长</th>
-                      <th className="pb-2 font-medium text-[#61666d]">累计次数</th>
-                      <th className="pb-2 font-medium text-[#61666d]" title="B 站累计实际付费天数，中断期不计">总陪伴天数</th>
-                      <th className="pb-2 font-medium text-[#61666d]">扫号</th>
-                      <th className="pb-2 font-medium text-[#61666d]">组排</th>
-                      <th className="pb-2 font-medium text-[#61666d]">平均间隔</th>
+                      <th className="pb-2 font-medium text-[#61666d]" title="最近 3 个托管日倒推的平均间隔，同一天多条算一次；不足 3 次按实际次数">近三次平均间隔</th>
                       <th className="pb-2 font-medium text-[#61666d]">最近托管</th>
                       <th className="pb-2 font-medium text-[#61666d]">距今天数</th>
                     </tr>
@@ -278,14 +274,17 @@ export default function AnalyticsPage() {
                               </span>
                             )}
                           </td>
-                          <td className={`py-2 font-bold ${d.totalCount > 0 ? 'text-[#fb7299]' : 'text-[#c9ccd0]'}`}>
-                            {d.totalCount}
-                          </td>
-                          <td className="py-2 text-[#61666d]">{d.accompanyDays != null ? `${d.accompanyDays} 天` : '-'}</td>
-                          <td className="py-2 text-pink-600">{d.scanCount}</td>
-                          <td className="py-2 text-blue-600">{d.groupCount}</td>
-                          <td className="py-2 text-[#9499a0]">
-                            {d.avgDaysInterval != null ? `${d.avgDaysInterval} 天/次` : '-'}
+                          <td className="py-2 font-bold text-[#fb7299]">
+                            {d.recentAvgInterval != null ? (
+                              <>
+                                {d.recentAvgInterval} 天/次
+                                {d.recentSampleCount < 3 && (
+                                  <span className="ml-1 text-xs font-normal text-[#9499a0]">（{d.recentSampleCount} 次）</span>
+                                )}
+                              </>
+                            ) : (
+                              <span className="font-normal text-[#c9ccd0]">-</span>
+                            )}
                           </td>
                           <td className="py-2 text-[#61666d]">{d.lastHostingDate || '-'}</td>
                           <td className="py-2 text-[#9499a0]">{d.daysSinceLastHosting ?? '-'}</td>
