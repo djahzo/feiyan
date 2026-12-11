@@ -250,12 +250,12 @@ export default function AnalyticsPage() {
                       <th className="pb-2 font-medium text-[#61666d]">排名</th>
                       <th className="pb-2 font-medium text-[#61666d]">舰长</th>
                       <th className="pb-2 font-medium text-[#61666d]">累计次数</th>
+                      <th className="pb-2 font-medium text-[#61666d]" title="B 站累计实际付费天数，中断期不计">总陪伴天数</th>
                       <th className="pb-2 font-medium text-[#61666d]">扫号</th>
                       <th className="pb-2 font-medium text-[#61666d]">组排</th>
                       <th className="pb-2 font-medium text-[#61666d]">平均间隔</th>
                       <th className="pb-2 font-medium text-[#61666d]">最近托管</th>
                       <th className="pb-2 font-medium text-[#61666d]">距今天数</th>
-                      <th className="pb-2 font-medium text-[#61666d]" title="B 站累计实际付费天数，中断期不计">总陪伴天数</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -281,6 +281,7 @@ export default function AnalyticsPage() {
                           <td className={`py-2 font-bold ${d.totalCount > 0 ? 'text-[#fb7299]' : 'text-[#c9ccd0]'}`}>
                             {d.totalCount}
                           </td>
+                          <td className="py-2 text-[#61666d]">{d.accompanyDays != null ? `${d.accompanyDays} 天` : '-'}</td>
                           <td className="py-2 text-pink-600">{d.scanCount}</td>
                           <td className="py-2 text-blue-600">{d.groupCount}</td>
                           <td className="py-2 text-[#9499a0]">
@@ -288,7 +289,6 @@ export default function AnalyticsPage() {
                           </td>
                           <td className="py-2 text-[#61666d]">{d.lastHostingDate || '-'}</td>
                           <td className="py-2 text-[#9499a0]">{d.daysSinceLastHosting ?? '-'}</td>
-                          <td className="py-2 text-[#61666d]">{d.accompanyDays != null ? `${d.accompanyDays} 天` : '-'}</td>
                         </tr>
                       );
                     })}
