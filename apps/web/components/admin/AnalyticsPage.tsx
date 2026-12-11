@@ -170,7 +170,7 @@ export default function AnalyticsPage() {
 
         {!loading && !error && activeTab === 'summary' && summaryData && (
           <div className="space-y-6">
-            <div className="grid grid-cols-4 gap-4">
+            <div className="grid grid-cols-3 gap-4">
               <div className={c.card}>
                 <p className={`text-sm ${c.sub}`}>总托管天数</p>
                 <p className="mt-2 text-3xl font-bold">{summaryData.hostingDays}</p>
@@ -179,10 +179,6 @@ export default function AnalyticsPage() {
               <div className={c.card}>
                 <p className={`text-sm ${c.sub}`}>总托管次数</p>
                 <p className="mt-2 text-3xl font-bold">{summaryData.totalTodos}</p>
-              </div>
-              <div className={c.card}>
-                <p className={`text-sm ${c.sub}`}>日均托管次数</p>
-                <p className="mt-2 text-3xl font-bold">{summaryData.avgTodosPerDay}</p>
               </div>
               <div className={c.card}>
                 <p className={`text-sm ${c.sub}`}>参与舰长数</p>
@@ -249,7 +245,7 @@ export default function AnalyticsPage() {
                     <tr className="text-left">
                       <th className="pb-2 font-medium text-[#61666d]">排名</th>
                       <th className="pb-2 font-medium text-[#61666d]">舰长</th>
-                      <th className="pb-2 font-medium text-[#61666d]" title="最近 3 个托管日倒推的平均间隔，同一天多条算一次；不足 3 次按实际次数">近三次平均间隔</th>
+                      <th className="pb-2 font-medium text-[#61666d]" title="最近 3 个托管日倒推到今天的平均间隔（含最后一次到今天），同一天多条算一次；不足 3 次按实际次数">近三次平均间隔</th>
                       <th className="pb-2 font-medium text-[#61666d]">最近托管</th>
                       <th className="pb-2 font-medium text-[#61666d]">距今天数</th>
                     </tr>

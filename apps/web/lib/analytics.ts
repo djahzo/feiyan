@@ -23,7 +23,7 @@ export type CaptainFrequencyStats = {
   lastHostingDate: string | null;  // 历史最近一次托管日期
   daysSinceLastHosting: number | null; // 距离上次托管天数
   avgDaysInterval: number | null;      // 时间范围内平均间隔天数
-  recentAvgInterval: number | null;    // 最近 3 个托管日的平均间隔（不足 3 次按实际次数；少于 2 次为 null）
+  recentAvgInterval: number | null;    // 最近 3 个托管日到今天的平均间隔（不足 3 次按实际次数；无记录为 null）
   recentSampleCount: number;           // 参与近三次计算的托管日数量（0~3）
   accompanyDays: number | null;        // B 站累计实际付费在舰天数（同步时写入，中断期不计）
   linked: boolean;            // 是否对应舰长管理中的舰长
@@ -231,12 +231,17 @@ function buildCaptainStats(
       const span = daysBetween(dates[0], dates[dates.length - 1]);
       s.avgDaysInterval = Math.round(span / (dates.length - 1));
     }
-    // 近三次平均间隔：按托管日倒推最近 3 次（不足 3 次按实际次数），与时间范围无关
+    // 近三次平均间隔：倒推最近 3 个托管日（不足 3 次按实际次数），把「最后一次 → 今天」也算作一段间隔；
+    // 最后一次就是今天时不加这段 0 天间隔。与时间范围无关
     const recent = [...bucket.pastDates].sort().slice(-3);
     s.recentSampleCount = recent.length;
-    if (recent.length >= 2) {
-      const span = daysBetween(recent[0], recent[recent.length - 1]);
-      s.recentAvgInterval = Math.round(span / (recent.length - 1));
+    if (recent.length > 0) {
+      const last = recent[recent.length - 1];
+      const endPoint = last < today ? today : last;
+      const gaps = last < today ? recent.length : recent.length - 1;
+      if (gaps > 0) {
+        s.recentAvgInterval = Math.round(daysBetween(recent[0], endPoint) / gaps);
+      }
     }
 
   }
