@@ -97,7 +97,7 @@ async function fetchVideos(uid: string, keyword: string, page: number, pageSize:
         aid: v.aid,
         bvid: v.bvid,
         title: v.title.replace(/<[^>]+>/g, ''),
-        pic: v.pic.startsWith('//') ? `https:${v.pic}` : v.pic,
+        pic: v.pic.startsWith('//') ? `https:${v.pic}` : v.pic.replace(/^http:\/\//i, 'https://'),
         description: v.description,
         created: v.pubdate,
         length: v.duration,

@@ -11,6 +11,15 @@ const headers = {
   'Accept': 'application/json',
 };
 
+/** B 站接口偶尔返回 http:// 或 // 开头的图片地址，HTTPS 页面加载会触发混合内容，统一转 https */
+function toHttpsUrl(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const u = raw.trim();
+  if (!u) return '';
+  if (u.startsWith('//')) return `https:${u}`;
+  return u.replace(/^http:\/\//i, 'https://');
+}
+
 /**
  * B 站空间接口（acc/info、动态）在 WBI 签名之外还会做设备指纹校验：
  * 没有 buvid3 cookie 或者缺少 dm_* 参数时返回 -352「风控校验失败」。
@@ -169,7 +178,8 @@ export async function getUserInfo(uid: string): Promise<BilibiliUserInfo> {
       headers: await apiHeaders(), timeout: 10000,
     });
     if (data.code !== 0) throw new Error(data.message || `B 站返回错误码 ${data.code}`);
-    return data.data as BilibiliUserInfo;
+    const info = data.data as BilibiliUserInfo;
+    return info.face ? { ...info, face: toHttpsUrl(info.face) } : info;
   });
 }
 
@@ -184,7 +194,7 @@ export async function getLiveStatus(uid: string): Promise<BilibiliLiveStatus> {
       live_status: info?.live_status || 0,
       room_id: info?.room_id || 0,
       title: info?.title || '',
-      cover: info?.cover_from_user || info?.cover || '',
+      cover: toHttpsUrl(info?.cover_from_user || info?.cover || ''),
       url: info?.room_id ? `https://live.bilibili.com/${info.room_id}` : '',
     };
   });
