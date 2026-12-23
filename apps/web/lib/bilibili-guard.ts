@@ -31,7 +31,8 @@ function parseGuardRow(row: unknown): BiliGuardMember | null {
   const rawFace = base?.face != null ? String(base.face).trim() : '';
   let faceUrl: string | null = null;
   if (rawFace) {
-    if (/^https?:\/\//i.test(rawFace)) faceUrl = rawFace;
+    // B 站偶发返回 http:// 头像地址；HTTPS 页面加载 http 图片会触发混合内容（浏览器显示不安全）
+    if (/^https?:\/\//i.test(rawFace)) faceUrl = rawFace.replace(/^http:\/\//i, 'https://');
     else if (rawFace.startsWith('//')) faceUrl = `https:${rawFace}`;
   }
   const medal = uinfo.medal as Record<string, unknown> | undefined;

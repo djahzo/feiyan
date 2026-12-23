@@ -11,7 +11,7 @@ function avatarUrlFromCaptainRow(r: CaptainRow): string | null {
   if (r.avatar_filename) return `/api/admin/captain-avatar/${r.id}`;
   const raw = (r.bilibili_face_url ?? '').trim();
   if (!raw) return null;
-  if (/^https?:\/\//i.test(raw)) return raw;
+  if (/^https?:\/\//i.test(raw)) return raw.replace(/^http:\/\//i, 'https://');
   if (raw.startsWith('//')) return `https:${raw}`;
   return null;
 }
@@ -71,6 +71,6 @@ export function captainAvatarUrlForPublicSite(dto: CaptainApiDto): string | null
   const u = dto.avatarUrl;
   if (!u) return null;
   const t = u.trim();
-  if (/^https?:\/\//i.test(t) || t.startsWith('//')) return t.startsWith('//') ? `https:${t}` : t;
+  if (/^https?:\/\//i.test(t) || t.startsWith('//')) return t.startsWith('//') ? `https:${t}` : t.replace(/^http:\/\//i, 'https://');
   return `/api/site/captain-avatar/${dto.id}`;
 }

@@ -21,7 +21,10 @@ export function avatarLabelFromNote(note: string | null | undefined): string | n
 /** 本地上传走 `/api/...` 可带版本；外链（B 站 CDN）不追加参数，避免破坏已有 query */
 export function captainAvatarImgSrc(avatarUrl: string, updatedAt: number): string {
   const u = avatarUrl.trim();
-  if (/^https?:\/\//i.test(u) || u.startsWith('//')) return u.startsWith('//') ? `https:${u}` : u;
+  if (/^https?:\/\//i.test(u) || u.startsWith('//')) {
+    // 统一走 https，避免 HTTPS 页面加载 http 图片被浏览器标为不安全
+    return u.startsWith('//') ? `https:${u}` : u.replace(/^http:\/\//i, 'https://');
+  }
   return `${u}?v=${updatedAt}`;
 }
 

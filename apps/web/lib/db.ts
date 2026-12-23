@@ -76,6 +76,14 @@ function migrateCaptainsColumns(db: Database): boolean {
     db.run('ALTER TABLE captains ADD COLUMN accompany_days INTEGER');
     changed = true;
   }
+  // 历史数据：B 站头像地址统一升级为 https，避免 HTTPS 页面加载 http 图片触发混合内容
+  if (cols.has('bilibili_face_url')) {
+    const n = rowCount(db, "SELECT COUNT(*) FROM captains WHERE bilibili_face_url LIKE 'http://%'");
+    if (n > 0) {
+      db.run("UPDATE captains SET bilibili_face_url = 'https://' || substr(bilibili_face_url, 8) WHERE bilibili_face_url LIKE 'http://%'");
+      changed = true;
+    }
+  }
   return changed;
 }
 
@@ -407,7 +415,9 @@ function readCaptainRow(raw: Record<string, unknown>): CaptainRow {
     })(),
     avatar_filename: raw.avatar_filename == null ? null : String(raw.avatar_filename),
     bilibili_face_url:
-      raw.bilibili_face_url == null || raw.bilibili_face_url === '' ? null : String(raw.bilibili_face_url),
+      raw.bilibili_face_url == null || raw.bilibili_face_url === ''
+        ? null
+        : String(raw.bilibili_face_url).replace(/^http:\/\//i, 'https://'),
     accompany_days: (() => {
       const v = raw.accompany_days;
       if (v == null || v === '') return null;
