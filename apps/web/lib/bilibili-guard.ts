@@ -38,8 +38,16 @@ function parseGuardRow(row: unknown): BiliGuardMember | null {
   const guard = uinfo.guard as Record<string, unknown> | undefined;
   let gl = Number(medal?.guard_level ?? guard?.level ?? 0);
   if (!Number.isFinite(gl)) gl = 0;
-  const acc = Number(r.accompany);
-  const accompanyDays = Number.isFinite(acc) && acc >= 0 ? Math.trunc(acc) : null;
+  // 榜单偶发缺字段：可能返回 null / 空串。Number(null) 和 Number('') 都是 0，
+  // 不能直接 Number()，否则缺失会被当成真实的 0 天写进库
+  const rawAcc = r.accompany;
+  let accompanyDays: number | null = null;
+  if (typeof rawAcc === 'number' && Number.isFinite(rawAcc) && rawAcc >= 0) {
+    accompanyDays = Math.trunc(rawAcc);
+  } else if (typeof rawAcc === 'string' && rawAcc.trim() !== '') {
+    const acc = Number(rawAcc);
+    if (Number.isFinite(acc) && acc >= 0) accompanyDays = Math.trunc(acc);
+  }
   return { uid, name, guardLevel: gl, faceUrl, accompanyDays };
 }
 

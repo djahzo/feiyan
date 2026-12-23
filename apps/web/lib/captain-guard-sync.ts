@@ -56,12 +56,15 @@ export async function syncCaptainsFromBilibiliGuardTab(): Promise<GuardSyncResul
       });
       created += 1;
     } else {
+      // 累计付费天数只增不减；已有的正数不会被榜单偶发的 0 覆盖
+      const keepOld = m.accompanyDays == null
+        || (m.accompanyDays === 0 && existing.accompany_days != null && existing.accompany_days > 0);
       await updateCaptain(existing.id, {
         id_name: m.name,
         ship_tier: tier,
         bilibili_face_url: m.faceUrl,
         // 接口偶发缺字段时保留旧值，不清空
-        ...(m.accompanyDays != null ? { accompany_days: m.accompanyDays } : {}),
+        ...(keepOld ? {} : { accompany_days: m.accompanyDays }),
       });
       updated += 1;
     }
